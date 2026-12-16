@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>HIGH TIDE MARKET — beat the gull before it moves the change</title>
+<title>HIGH TIDE MARKET — beat the gull before it steals the change forever</title>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
   body {
@@ -109,15 +109,15 @@
   .rules b { color: #ff5d47; }
 
   .albumGrid {
-    display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-top: 6px;
+    display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; margin-top: 6px;
   }
   .albumCard {
     border: 3px solid #123544; border-radius: 16px; overflow: hidden; cursor: pointer;
     background: #ffffff; box-shadow: 0 5px 0 rgba(18,53,68,0.8); padding: 0; text-align: left;
   }
-  .albumCard canvas { display: block; width: 100%; height: 60px; }
+  .albumCard canvas { display: block; width: 100%; height: 44px; }
   .albumMeta { padding: 4px 12px 6px; display: flex; justify-content: space-between; align-items: center; }
-  .albumMeta .nm { font-weight: 900; font-size: 16px; }
+  .albumMeta .nm { font-weight: 900; font-size: 13.5px; }
   .stars { color: #f59e0b; font-size: 19px; letter-spacing: 2px; }
   .stars .off { color: #cbd5e1; }
 
@@ -142,7 +142,7 @@
 <header>
   <div>
     <div class="logo">HIGH TIDE <span>MARKET</span></div>
-    <div class="tagline">Beat the gull to its marked change before it moves the board — or keep your combo and hunt it again.</div>
+    <div class="tagline">Beat the gull to its marked change before it steals that change forever — or keep your combo and lose it.</div>
   </div>
   <div class="spacer"></div>
   <button id="soundBtn" type="button">Sound: on</button>
@@ -153,8 +153,8 @@
   <div class="modeGrid">
     <button class="modeCard cardCampaign" id="modeCampaign" type="button">
       <h2>Campaign</h2>
-      <p>24 bright seaside scenes in a row, 12 changes in each — and a gull moving them.</p>
-      <span class="big">24 scenes</span>
+      <p>36 bright seaside scenes in a row, 12 changes in each — and a gull stealing them.</p>
+      <span class="big">36 scenes</span>
     </button>
     <button class="modeCard cardDaily" id="modeDaily" type="button">
       <h2>Daily Tide</h2>
@@ -164,19 +164,20 @@
     <button class="modeCard cardEndless" id="modeEndless" type="button">
       <h2>Endless</h2>
       <p>Fresh variants forever. How long can your combo chain survive?</p>
-      <span class="big">288+ finds</span>
+      <span class="big">432+ finds</span>
     </button>
     <button class="modeCard cardAlbum" id="modeAlbum" type="button">
       <h2>Album</h2>
       <p>Every scene as a postcard, with your stars and best score.</p>
-      <span class="big" id="albumLabel">0 / 24</span>
+      <span class="big" id="albumLabel">0 / 36</span>
     </button>
   </div>
   <div class="rules">
     Click a difference on <b>either picture</b>, then <b>name the change</b> — missing, extra, moved,
     recoloured or resized — to bank full points; a wrong name pays half.
-    <b>The gull moves the board:</b> every 16 seconds it snatches its announced change and drops it
-    somewhere new. Beat it there for <b>GULL DENIED +150</b>, or keep your <b>combo (up to x5)</b> and hunt it again.
+    <b>The gull eats the board:</b> on a countdown starting at 10 seconds — shorter after every steal —
+    it <b>steals its announced change forever</b>: erased from both pictures, combo reset, 10 seconds gone.
+    Beat it there for <b>GULL DENIED +200</b>, or keep your <b>combo (up to x5)</b> and lose that change.
     The <b>last 3 finds pay triple</b>. A hint kills your multiplier; a wrong click costs <b>5 seconds</b>.
     12 differences hide in every scene.
   </div>
@@ -188,13 +189,17 @@
     <span>13 Coast Station</span><span>14 Garden Terrace</span><span>15 Bookshop Window</span>
     <span>16 Sunset Regatta</span><span>17 Crab Shack Row</span><span>18 Shell Market</span>
     <span>19 Balloon Pier</span><span>20 Festival Row</span><span>21 Boat Repair Yard</span>
-    <span>22 Tea Garden</span><span>23 Model Boat Pond</span><span>24 Grand Regatta Finale</span>
+    <span>22 Tea Garden</span><span>23 Model Boat Pond</span><span>24 Ropewalk</span>
+    <span>25 Oyster Bar</span><span>26 Promenade</span><span>27 Net Loft</span>
+    <span>28 Cliff Path</span><span>29 Harbour Steps</span><span>30 Jam Stall</span>
+    <span>31 Tide Clock Square</span><span>32 Crab Pool</span><span>33 Sailmaker's Row</span>
+    <span>34 Evening Market</span><span>35 Gull Roost</span><span>36 Grand Regatta Finale</span>
   </div>
 </section>
 
 <section id="screenAlbum" class="screen">
   <div class="screenHead">
-    <h2>Market Album — 24 postcards, 288 differences</h2>
+    <h2>Market Album — 36 postcards, 432 differences</h2>
     <div class="spacer"></div>
     <button id="albumBack" type="button">Back to modes</button>
   </div>
@@ -204,7 +209,7 @@
 <main id="screenPlay">
   <div id="hud">
     <div class="stat" id="sceneName">
-      <div class="label" id="modeLabel">CAMPAIGN · SCENE 1 / 24</div>
+      <div class="label" id="modeLabel">CAMPAIGN · SCENE 1 / 36</div>
       <div class="value" id="sceneTitle">Harbour Market</div>
     </div>
     <div class="stat"><div class="label">FOUND</div><div class="value" id="foundVal">0 / 12</div></div>
@@ -212,7 +217,7 @@
     <div class="stat" id="comboPill"><div class="label">COMBO</div><div class="value" id="comboVal">x1</div></div>
     <div class="stat"><div class="label">SCORE</div><div class="value" id="scoreVal">0</div></div>
     <div class="stat" id="timeStat"><div class="label">TIDE CLOCK</div><div class="value" id="timeVal">4:00</div></div>
-    <div class="stat" id="gullStat"><div class="label">GULL MOVES THE</div><div class="value" id="gullVal">—</div></div>
+    <div class="stat" id="gullStat"><div class="label">GULL STEALS THE</div><div class="value" id="gullVal">—</div></div>
   </div>
   <div id="boards">
     <div class="panelWrap"><div class="panelTag">BEFORE</div><canvas class="board" id="boardLeft" width="560" height="430"></canvas></div>
@@ -253,8 +258,8 @@
   </div>
   <div class="rules" style="margin-top:18px;">
     Every ring is a real change — at least <b>2 missing, 2 extra, 2 moved, 2 recoloured, 2 resized</b>
-    in all <b>24 scenes (288 differences)</b>. Chain the combo to <b>x5</b>, last 3 finds pay <b>triple</b>,
-    and never let the <b>gull</b> move a change you were about to click.
+    in all <b>36 scenes (432 differences)</b>. Chain the combo to <b>x5</b>, last 3 finds pay <b>triple</b>,
+    and never let the <b>gull</b> steal a change you were about to click — stolen is gone forever.
   </div>
 </section>
 
