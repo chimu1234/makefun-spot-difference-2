@@ -3,16 +3,21 @@
 // - The last 3 finds of a scene pay triple. A hint reveals one change
 //   but kills the combo multiplier. Naming the change type pays full;
 //   a wrong name or a skip pays half. A wrong click costs 5 seconds.
-// - THE GULL changes the board: every 16s it snatches one announced,
-//   unfound difference and moves it to a new spot on both pictures.
-//   Beat it to the marked change for a +150 GULL DENIED bonus, or keep
-//   your combo chain elsewhere and hunt the moved change again.
-import { buildScene, relocateDiff, DIFFS_PER_SCENE, SCENES } from './scenes.js';
+// - THE GULL eats the board: on a countdown that starts at 10s and
+//   shrinks 0.75s per steal (floor 7s) it STEALS one announced, unfound
+//   difference — erased from both pictures forever, combo reset, 10
+//   seconds off the tide clock. Beat it to the marked change for a +200
+//   GULL DENIED bonus, or keep your combo chain elsewhere and lose it.
+//   The countdown never pauses, not even while you name a change.
+import { buildScene, stealDiff, DIFFS_PER_SCENE, SCENES } from './scenes.js';
 
 export const SCENE_SECONDS = 240;
-export const GULL_PERIOD_MS = 16000;
-export const GULL_WARN_MS = 5000;
-export const GULL_DENIED_BONUS = 150;
+export const GULL_PERIOD_MS = 10000;
+export const GULL_MIN_PERIOD_MS = 7000;
+export const GULL_SHRINK_MS = 750;
+export const GULL_WARN_MS = 4000;
+export const GULL_DENIED_BONUS = 200;
+export const GULL_STEAL_SECONDS = 10;
 export const COMBO_WINDOW_MS = 12000;
 export const WRONG_CLICK_SECONDS = 5;
 export const HINTS_PER_SCENE = 3;
@@ -37,7 +42,7 @@ export class Session {
     this.finished = false;
     this.timedOut = false;
     this.foundAt = new Map(); // diff id -> timestamp, for ring pops
-    this.gullMoves = 0; // times the gull relocated a difference
+    this.gullSteals = 0; // differences the gull erased for good
     this.gullDenied = 0; // times the player beat the gull to its target
     this.gullTarget = null;
     this.gullMovesAt = this.startedAt + GULL_PERIOD_MS;
@@ -45,17 +50,22 @@ export class Session {
     this.pickGullTarget(this.startedAt);
   }
 
+  // The countdown shrinks with every steal: the longer the gull feeds,
+  // the faster it comes back. 10s, 9.25s, 8.5s ... floor 7s.
+  gullPeriodMs() {
+    return Math.max(GULL_MIN_PERIOD_MS, GULL_PERIOD_MS - this.gullSteals * GULL_SHRINK_MS);
+  }
   // Announce the next gull target: an unfound difference, named in the
-  // HUD from the start and ringed on both pictures in the last 5s.
+  // HUD and ringed on both pictures from the first second.
   pickGullTarget(now = performance.now()) {
-    const unfound = this.board.diffs.filter((d) => !d.found);
+    const unfound = this.board.diffs.filter((d) => !d.found && !d.stolen);
     if (!unfound.length) {
       this.gullTarget = null;
       return null;
     }
-    const pick = (this.board.sceneIndex * 5 + this.gullMoves * 7 + this.gullDenied * 3) % unfound.length;
+    const pick = (this.board.sceneIndex * 5 + this.gullSteals * 7 + this.gullDenied * 3) % unfound.length;
     this.gullTarget = unfound[pick];
-    this.gullMovesAt = now + GULL_PERIOD_MS;
+    this.gullMovesAt = now + this.gullPeriodMs();
     return this.gullTarget;
   }
   gullSecondsLeft(now = performance.now()) {
@@ -67,35 +77,37 @@ export class Session {
       this.gullMovesAt - performance.now() <= GULL_WARN_MS;
   }
 
-  // Advance the gull clock. Pauses while the naming verdict is open, so
-  // the player is never punished for answering. On expiry the target
-  // difference really moves on both pictures (relocateDiff) and a new
-  // target is announced; returns the move event for the UI to animate.
+  // Advance the gull clock. It NEVER pauses — not while the naming
+  // verdict is open, not ever. On expiry the target difference is
+  // erased from both pictures (stealDiff), the combo resets, 10s come
+  // off the tide clock, the next countdown is shorter, and a new target
+  // is announced. Returns the steal event for the UI to animate.
   tickGull(now = performance.now()) {
-    const dt = Math.max(0, now - this._gullLastTick);
     this._gullLastTick = now;
     if (this.finished || !this.gullTarget) return null;
-    if (this.pendingName) {
-      this.gullMovesAt += dt;
-      return null;
-    }
-    if (this.gullTarget.found) {
+    if (this.gullTarget.found || this.gullTarget.stolen) {
       this.pickGullTarget(now);
       return null;
     }
     if (now < this.gullMovesAt) return null;
     const target = this.gullTarget;
-    const move = relocateDiff(this.board, target, this.gullMoves + 1);
-    this.gullMoves++;
+    const steal = stealDiff(this.board, target);
+    this.gullSteals++;
+    this.combo = 0;
+    this.endsAt -= GULL_STEAL_SECONDS * 1000;
     this.pickGullTarget(now);
-    return { diff: target, from: move.from, to: move.to };
+    if (this.leftCount === 0 && !this.pendingName) this.finish(false);
+    return { diff: target, from: steal.from, secondsLost: GULL_STEAL_SECONDS };
   }
 
   get foundCount() {
     return this.board.diffs.filter((d) => d.found).length;
   }
+  get stolenCount() {
+    return this.board.diffs.filter((d) => d.stolen).length;
+  }
   get leftCount() {
-    return DIFFS_PER_SCENE - this.foundCount;
+    return DIFFS_PER_SCENE - this.foundCount - this.stolenCount;
   }
   get multiplier() {
     return Math.min(5, 1 + this.combo);
@@ -113,7 +125,7 @@ export class Session {
     let best = null;
     let bestDist = Infinity;
     for (const diff of this.board.diffs) {
-      if (diff.found) continue;
+      if (diff.found || diff.stolen) continue;
       const spots = [{ x: diff.x, y: diff.y }];
       if (diff.x2 !== undefined) spots.push({ x: diff.x2, y: diff.y2 });
       for (const spot of spots) {
@@ -172,7 +184,7 @@ export class Session {
   // Hint: pulse one unfound change, kill the multiplier, cost points.
   useHint() {
     if (this.finished || this.hintsLeft <= 0 || this.pendingName) return null;
-    const target = this.board.diffs.find((d) => !d.found);
+    const target = this.board.diffs.find((d) => !d.found && !d.stolen);
     if (!target) return null;
     this.hintsLeft--;
     this.combo = 0;
@@ -203,8 +215,9 @@ export class Session {
 
   stars() {
     if (this.timedOut) return this.foundCount >= 7 ? 1 : 0;
-    if (this.wrongClicks <= 1 && this.namedRight >= 10) return 3;
-    if (this.wrongClicks <= 4) return 2;
+    if (this.wrongClicks <= 1 && this.gullSteals === 0 &&
+        this.namedRight >= Math.ceil(this.namedTotal * 0.8)) return 3;
+    if (this.wrongClicks <= 4 && this.gullSteals <= 2) return 2;
     return 1;
   }
 }

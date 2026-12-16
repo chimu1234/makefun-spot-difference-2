@@ -184,7 +184,9 @@ export function drawGull(ctx, x, y, now, scale = 1, dir = 1, squash = false) {
 }
 
 // Staging for the threatened change: a rotating red reticle plus a
-// labelled tag, so the screenshot reads "this one moves in N seconds".
+// labelled tag, so the screenshot reads "this one is stolen in N
+// seconds". The reticle is up for the whole countdown, not a warning
+// window, and the tag sits clear of the ring so both stay legible.
 export function drawGullTarget(ctx, x, y, now, label) {
   const pulse = 1 + Math.sin(now / 140) * 0.07;
   ctx.save();
@@ -202,20 +204,20 @@ export function drawGullTarget(ctx, x, y, now, label) {
     ctx.arc(x + Math.cos(a) * 40 * pulse, y + Math.sin(a) * 40 * pulse, 5, 0, Math.PI * 2);
     ctx.fill();
   }
-  ctx.font = '900 17px system-ui, sans-serif';
+  ctx.font = '900 19px system-ui, sans-serif';
   const w = ctx.measureText(label).width + 22;
   const tx = Math.max(6, Math.min(560 - w - 6, x - w / 2));
-  const ty = Math.max(8, y - 82);
+  const ty = y < 175 ? y + 54 : y - 96; // label clears the gull's hover band
   ctx.fillStyle = '#dc2626';
   ctx.beginPath();
-  ctx.roundRect(tx, ty, w, 29, 9);
+  ctx.roundRect(tx, ty, w, 32, 9);
   ctx.fill();
   ctx.strokeStyle = '#ffffff';
   ctx.lineWidth = 3;
   ctx.stroke();
   ctx.fillStyle = '#ffffff';
   ctx.textAlign = 'center';
-  ctx.fillText(label, tx + w / 2, ty + 20);
+  ctx.fillText(label, tx + w / 2, ty + 23);
   ctx.restore();
 }
 
@@ -248,4 +250,28 @@ export function drawFoundRing(ctx, x, y, now, bornAt) {
   ctx.lineTo(bx - 1, by + 4);
   ctx.lineTo(bx + 6, by - 5);
   ctx.stroke();
+}
+
+// A stolen difference leaves a red X in a dashed ring on both pictures:
+// the denied state stays on the board, so the loss is never invisible.
+export function drawStolenMark(ctx, x, y, now) {
+  ctx.save();
+  ctx.strokeStyle = 'rgba(220,38,38,0.85)';
+  ctx.lineWidth = 4;
+  ctx.setLineDash([8, 6]);
+  ctx.beginPath();
+  ctx.arc(x, y, 30, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.lineCap = 'round';
+  ctx.lineWidth = 6;
+  ctx.beginPath();
+  ctx.moveTo(x - 13, y - 13); ctx.lineTo(x + 13, y + 13);
+  ctx.moveTo(x + 13, y - 13); ctx.lineTo(x - 13, y + 13);
+  ctx.stroke();
+  ctx.font = '900 13px system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#dc2626';
+  ctx.fillText('STOLEN', x, y + 48);
+  ctx.restore();
 }

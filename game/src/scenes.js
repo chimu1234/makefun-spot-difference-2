@@ -1,8 +1,9 @@
-// The 24 bright seaside scenes and the difference generator.
+// The 36 bright seaside scenes and the difference generator.
 // Every scene hides exactly 12 real changes: missing, extra, moved,
-// recoloured or resized. 24 scenes x 12 = 288 differences in the campaign.
-// The gull antagonist (state.js) relocates one unfound change on a timer
-// via relocateDiff below, so the board itself moves under the player.
+// recoloured or resized. 36 scenes x 12 = 432 differences in the campaign.
+// The gull antagonist (state.js) STEALS one announced, unfound change on
+// a shrinking countdown via stealDiff below: the change is erased from
+// both pictures for good, so the board itself is eaten under the player.
 import { makeRng, hashSeed } from './rng.js';
 
 export const PANEL_W = 560;
@@ -43,6 +44,18 @@ export const SCENES = [
   { id: 'boat-repair', name: 'Boat Repair Yard', sky: ['#8ecfe8', '#eefcff'], ground: '#d8c9a3', sea: '#0f7fb5', kinds: ['boat', 'barrel', 'crate', 'sign', 'gull', 'flag', 'sail', 'bucket'], accent: '#4361ee' },
   { id: 'tea-garden', name: 'Tea Garden', sky: ['#a5e8c8', '#fff9ec'], ground: '#b7dd8a', sea: '#2bb3a3', kinds: ['table', 'cup', 'flower', 'umbrella', 'jar', 'cake', 'flag', 'sign'], accent: '#2a9d8f' },
   { id: 'model-boat-pond', name: 'Model Boat Pond', sky: ['#a5e6f5', '#eafffb'], ground: '#cfe8c8', sea: '#119ec2', kinds: ['boat', 'sail', 'flag', 'balloon', 'bucket', 'sign', 'gull', 'umbrella'], accent: '#7209b7' },
+  { id: 'ropewalk', name: 'Ropewalk', sky: ['#8fd0ea', '#eafcff'], ground: '#e0cfa5', sea: '#1290c0', kinds: ['barrel', 'crate', 'sail', 'flag', 'sign', 'bucket', 'gull', 'jar'], accent: '#e76f51' },
+  { id: 'oyster-bar', name: 'Oyster Bar', sky: ['#a8e3f0', '#fff7e0'], ground: '#f0dcb2', sea: '#17a2b8', kinds: ['stall', 'shell', 'cup', 'table', 'sign', 'jar', 'bucket', 'flag'], accent: '#2a9d8f' },
+  { id: 'promenade', name: 'Promenade', sky: ['#93d9f7', '#eefcff'], ground: '#e8d9b0', sea: '#0f7fb5', kinds: ['cart', 'cone', 'balloon', 'flag', 'sign', 'umbrella', 'book', 'cup'], accent: '#ef476f' },
+  { id: 'net-loft', name: 'Net Loft', sky: ['#9adcf5', '#f4feff'], ground: '#dcc9a0', sea: '#1a9ec4', kinds: ['boat', 'barrel', 'crate', 'fish', 'bucket', 'sign', 'sail', 'gull'], accent: '#4361ee' },
+  { id: 'cliff-path', name: 'Cliff Path', sky: ['#7cc7ee', '#e6f7ff'], ground: '#cfe0c8', sea: '#1488b8', kinds: ['rock', 'flag', 'sign', 'flower', 'gull', 'bucket', 'kite', 'shell'], accent: '#e63946' },
+  { id: 'harbour-steps', name: 'Harbour Steps', sky: ['#8fd8f2', '#e8fbff'], ground: '#d9e6dd', sea: '#1fa8c9', kinds: ['boat', 'crate', 'barrel', 'fish', 'sign', 'flag', 'bucket', 'gull'], accent: '#ffb703' },
+  { id: 'jam-stall', name: 'Jam Stall', sky: ['#b8ecf7', '#fff9ec'], ground: '#f6dfa8', sea: '#2bb3c0', kinds: ['stall', 'jar', 'cake', 'cup', 'sign', 'flag', 'crate', 'flower'], accent: '#ff5d8f' },
+  { id: 'tide-clock', name: 'Tide Clock Square', sky: ['#a5e6f5', '#f2feff'], ground: '#e3d2ac', sea: '#17b6a7', kinds: ['sign', 'flag', 'table', 'cup', 'book', 'jar', 'balloon', 'crate'], accent: '#7209b7' },
+  { id: 'crab-pool', name: 'Crab Pool', sky: ['#a5e8c8', '#f4fff2'], ground: '#f2dfae', sea: '#2bb3a3', kinds: ['crab', 'rock', 'shell', 'starfish', 'bucket', 'fish', 'umbrella', 'flag'], accent: '#e4572e' },
+  { id: 'sailmakers-row', name: "Sailmaker's Row", sky: ['#ffd9a0', '#fff3d6'], ground: '#ecd3a0', sea: '#17a2b8', kinds: ['sail', 'stall', 'crate', 'barrel', 'flag', 'sign', 'jar', 'book'], accent: '#fb8500' },
+  { id: 'evening-market', name: 'Evening Market', sky: ['#ffb37a', '#fff0d6'], ground: '#f0d9a0', sea: '#0f8fb0', kinds: ['stall', 'cake', 'jar', 'balloon', 'flag', 'sign', 'cup', 'cone'], accent: '#d62828' },
+  { id: 'gull-roost', name: 'Gull Roost', sky: ['#87d5f2', '#eefdff'], ground: '#d8c9a3', sea: '#119ec2', kinds: ['gull', 'rock', 'boat', 'flag', 'bucket', 'sign', 'crate', 'fish'], accent: '#dc2626' },
   { id: 'grand-regatta', name: 'Grand Regatta Finale', sky: ['#ffb37a', '#fff0d6'], ground: '#f2cf9a', sea: '#0b8fb8', kinds: ['sail', 'boat', 'flag', 'balloon', 'gull', 'sign', 'crate', 'umbrella'], accent: '#d62828' },
 ];
 
@@ -137,8 +150,8 @@ export function buildScene(sceneIndex, variant = 0) {
     } else if (type === 'resized') {
       right[idx] = { ...right[idx], s: prop.s * (rng.chance(0.5) ? 0.58 : 1.62) };
     }
-    // Keep live prop references so the gull can relocate this change:
-    // both panels move together, preserving the change type exactly.
+    // Keep live prop references so the gull can steal this change:
+    // both panels' props vanish together, erasing the difference.
     diff.leftProp = left[idx] || null;
     diff.rightProp = type === 'extra' ? right[right.length - 1] : right[idx] || null;
     usedSpots.push({ x: diff.x, y: diff.y });
@@ -156,48 +169,15 @@ export function describeDiff(diff) {
   return `${kind} — ${CHANGE_LABEL[diff.type].toLowerCase()}`;
 }
 
-// The gull's board-changing move: relocate one unfound difference to a
-// new spot far from every other difference and from the hero prop. Both
-// panels' props shift by the same delta, so a missing stays missing, an
-// extra stays extra, and the scene always remains completable.
-export function relocateDiff(board, diff, seed = 0) {
+// The gull's board-changing steal: erase one unfound difference from
+// BOTH pictures for good. Its props are removed by identity, the diff is
+// marked stolen (resolved, but worth nothing), and the spot is left with
+// a red X so the loss stays visible. The scene remains completable:
+// stolen changes count as resolved, never as findable.
+export function stealDiff(board, diff) {
   const from = { x: diff.x, y: diff.y };
-  let best = null;
-  let bestScore = -Infinity;
-  for (let gx = 62; gx <= PANEL_W - 62; gx += 46) {
-    for (let gy = 96; gy <= PANEL_H - 82; gy += 42) {
-      let nearest = Math.hypot(gx - 280, gy - 150); // hero prop
-      for (const other of board.diffs) {
-        if (other === diff) continue;
-        nearest = Math.min(nearest, Math.hypot(gx - other.x, gy - other.y));
-        if (other.x2 !== undefined) {
-          nearest = Math.min(nearest, Math.hypot(gx - other.x2, gy - other.y2));
-        }
-      }
-      const travelled = Math.hypot(gx - from.x, gy - from.y);
-      if (travelled < 150) continue; // the move must be unmistakable
-      // Deterministic tie-break so replays and tests are stable.
-      const score = nearest + ((gx * 7 + gy * 13 + seed * 29) % 17);
-      if (score > bestScore) {
-        bestScore = score;
-        best = { x: gx, y: gy };
-      }
-    }
-  }
-  const dx = best.x - diff.x;
-  const dy = best.y - diff.y;
-  diff.x += dx;
-  diff.y += dy;
-  if (diff.x2 !== undefined) {
-    diff.x2 += dx;
-    diff.y2 += dy;
-  }
-  for (const prop of [diff.leftProp, diff.rightProp]) {
-    if (prop) {
-      prop.x += dx;
-      prop.y += dy;
-    }
-  }
-  diff.gullMoves = (diff.gullMoves || 0) + 1;
-  return { from, to: { x: diff.x, y: diff.y } };
+  diff.stolen = true;
+  board.left = board.left.filter((p) => p !== diff.leftProp);
+  board.right = board.right.filter((p) => p !== diff.rightProp);
+  return { from };
 }
