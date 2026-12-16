@@ -1,11 +1,18 @@
-// Session rules: the tide/combo/naming economy in one place.
+// Session rules: the tide/combo/naming economy plus the gull antagonist.
 // - Every find raises the tide and, if chained within 12s, the combo.
 // - The last 3 finds of a scene pay triple. A hint reveals one change
 //   but kills the combo multiplier. Naming the change type pays full;
 //   a wrong name or a skip pays half. A wrong click costs 5 seconds.
-import { buildScene, DIFFS_PER_SCENE } from './scenes.js';
+// - THE GULL changes the board: every 16s it snatches one announced,
+//   unfound difference and moves it to a new spot on both pictures.
+//   Beat it to the marked change for a +150 GULL DENIED bonus, or keep
+//   your combo chain elsewhere and hunt the moved change again.
+import { buildScene, relocateDiff, DIFFS_PER_SCENE, SCENES } from './scenes.js';
 
-export const SCENE_SECONDS = 210;
+export const SCENE_SECONDS = 240;
+export const GULL_PERIOD_MS = 16000;
+export const GULL_WARN_MS = 5000;
+export const GULL_DENIED_BONUS = 150;
 export const COMBO_WINDOW_MS = 12000;
 export const WRONG_CLICK_SECONDS = 5;
 export const HINTS_PER_SCENE = 3;
@@ -30,6 +37,58 @@ export class Session {
     this.finished = false;
     this.timedOut = false;
     this.foundAt = new Map(); // diff id -> timestamp, for ring pops
+    this.gullMoves = 0; // times the gull relocated a difference
+    this.gullDenied = 0; // times the player beat the gull to its target
+    this.gullTarget = null;
+    this.gullMovesAt = this.startedAt + GULL_PERIOD_MS;
+    this._gullLastTick = this.startedAt;
+    this.pickGullTarget(this.startedAt);
+  }
+
+  // Announce the next gull target: an unfound difference, named in the
+  // HUD from the start and ringed on both pictures in the last 5s.
+  pickGullTarget(now = performance.now()) {
+    const unfound = this.board.diffs.filter((d) => !d.found);
+    if (!unfound.length) {
+      this.gullTarget = null;
+      return null;
+    }
+    const pick = (this.board.sceneIndex * 5 + this.gullMoves * 7 + this.gullDenied * 3) % unfound.length;
+    this.gullTarget = unfound[pick];
+    this.gullMovesAt = now + GULL_PERIOD_MS;
+    return this.gullTarget;
+  }
+  gullSecondsLeft(now = performance.now()) {
+    if (!this.gullTarget || this.finished) return 0;
+    return Math.max(0, Math.ceil((this.gullMovesAt - now) / 1000));
+  }
+  get gullWarning() {
+    return Boolean(this.gullTarget) && !this.gullTarget.found &&
+      this.gullMovesAt - performance.now() <= GULL_WARN_MS;
+  }
+
+  // Advance the gull clock. Pauses while the naming verdict is open, so
+  // the player is never punished for answering. On expiry the target
+  // difference really moves on both pictures (relocateDiff) and a new
+  // target is announced; returns the move event for the UI to animate.
+  tickGull(now = performance.now()) {
+    const dt = Math.max(0, now - this._gullLastTick);
+    this._gullLastTick = now;
+    if (this.finished || !this.gullTarget) return null;
+    if (this.pendingName) {
+      this.gullMovesAt += dt;
+      return null;
+    }
+    if (this.gullTarget.found) {
+      this.pickGullTarget(now);
+      return null;
+    }
+    if (now < this.gullMovesAt) return null;
+    const target = this.gullTarget;
+    const move = relocateDiff(this.board, target, this.gullMoves + 1);
+    this.gullMoves++;
+    this.pickGullTarget(now);
+    return { diff: target, from: move.from, to: move.to };
   }
 
   get foundCount() {
@@ -73,6 +132,12 @@ export class Session {
     }
     best.found = true;
     this.foundAt.set(best.id, now);
+    const gullDenied = this.gullTarget === best;
+    if (gullDenied) {
+      this.gullDenied++;
+      this.score += GULL_DENIED_BONUS;
+      this.pickGullTarget(now);
+    }
     const chained = now - this.lastFindAt <= COMBO_WINDOW_MS && this.foundCount > 1;
     this.combo = chained ? this.combo + 1 : 0;
     this.bestCombo = Math.max(this.bestCombo, this.combo);
@@ -81,7 +146,7 @@ export class Session {
     const base = 100 * this.multiplier * (triple ? 3 : 1);
     this.pendingName = best;
     this.pendingBase = base;
-    return { kind: 'found', diff: best, base, combo: this.combo, triple };
+    return { kind: 'found', diff: best, base, combo: this.combo, triple, gullDenied };
   }
 
   // Naming verdict: full points for the right type, half otherwise.
@@ -138,7 +203,7 @@ export class Session {
 
   stars() {
     if (this.timedOut) return this.foundCount >= 7 ? 1 : 0;
-    if (this.wrongClicks <= 1 && this.namedRight >= 8) return 3;
+    if (this.wrongClicks <= 1 && this.namedRight >= 10) return 3;
     if (this.wrongClicks <= 4) return 2;
     return 1;
   }
@@ -172,5 +237,5 @@ export function dailyPick(date = new Date()) {
   const key = `${date.getFullYear()}-${date.getMonth() + 1}-${date.getDate()}`;
   let h = 0;
   for (const ch of key) h = (Math.imul(h, 31) + ch.charCodeAt(0)) >>> 0;
-  return { sceneIndex: h % 16, variant: 1000 + (h % 900), key };
+  return { sceneIndex: h % SCENES.length, variant: 1000 + (h % 900), key };
 }

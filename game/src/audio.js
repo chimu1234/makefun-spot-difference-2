@@ -101,3 +101,9 @@ export function sceneClear() {
 export function tickUrgent() {
   tone(988, 0.09, 'square', 0.05);
 }
+
+// Gull squawk when it snatches a difference: two descending chirps.
+export function gullSquawk() {
+  tone(1480, 0.09, 'square', 0.045, 900, 0);
+  tone(1180, 0.13, 'square', 0.045, 760, 0.11);
+}

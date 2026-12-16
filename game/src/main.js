@@ -4,7 +4,7 @@
 import { SCENES, PANEL_W, PANEL_H, describeDiff } from './scenes.js';
 import { drawProp } from './props.js';
 import { drawBackdrop, drawTide } from './backdrop.js';
-import { Effects, drawFoundRing } from './motion.js';
+import { Effects, drawFoundRing, drawGull, drawGullTarget } from './motion.js';
 import { Session, loadAlbum, saveAlbumResult, dailyPick } from './state.js';
 import * as sound from './audio.js';
 
@@ -31,7 +31,7 @@ function showScreen(name) {
 function refreshModeLabels() {
   const album = loadAlbum();
   const cleared = Object.values(album).filter((a) => a.stars > 0).length;
-  $('albumLabel').textContent = `${cleared} / 16`;
+  $('albumLabel').textContent = `${cleared} / 24`;
   const daily = dailyPick();
   $('dailyLabel').textContent = SCENES[daily.sceneIndex].name;
 }
@@ -40,11 +40,11 @@ function startScene(mode, sceneIndex, variant = 0) {
   session = new Session(mode, sceneIndex, variant);
   lastTickSecond = -1;
   $('modeLabel').textContent =
-    mode === 'campaign' ? `CAMPAIGN · SCENE ${sceneIndex + 1} / 16`
+    mode === 'campaign' ? `CAMPAIGN · SCENE ${sceneIndex + 1} / 24`
     : mode === 'daily' ? 'DAILY TIDE · ONE SCENE TODAY'
     : `ENDLESS · VARIANT ${variant}`;
   $('sceneTitle').textContent = session.board.scene.name;
-  setPrompt('Find <b>10 differences</b> — click either picture.');
+  setPrompt('Find <b>12 differences</b> — and beat the gull to its marked change.');
   $('message').textContent = '';
   $('nameRow').style.display = 'none';
   $('hintBtn').style.display = '';
@@ -58,13 +58,17 @@ function setPrompt(html) {
 
 function updateHud() {
   if (!session) return;
-  $('foundVal').textContent = `${session.foundCount} / 10`;
+  $('foundVal').textContent = `${session.foundCount} / 12`;
   $('leftVal').textContent = String(session.leftCount);
   $('comboVal').textContent = `x${session.multiplier}`;
   $('scoreVal').textContent = session.score.toLocaleString('en-US');
   const secs = session.secondsLeft();
   $('timeVal').textContent = `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`;
   $('timeStat').classList.toggle('urgent', secs <= 30 && !session.finished);
+  const gull = session.gullTarget;
+  $('gullVal').textContent = gull && !session.finished
+    ? `${gull.kind.toUpperCase()} · ${session.gullSecondsLeft()}s` : '—';
+  $('gullStat').classList.toggle('gullHot', session.gullWarning && !session.finished);
   $('hintBtn').textContent = `Hint · kills combo (${session.hintsLeft})`;
   $('hintBtn').disabled = session.hintsLeft <= 0;
 }
@@ -100,9 +104,11 @@ function applyClick(side, x, y) {
     effects.popRing(d.x2 ?? d.x, d.y2 ?? d.y, 'right');
     sound.findChime(result.combo, result.triple);
     pulseCombo();
-    $('message').textContent = result.triple
-      ? 'Last-three zone: this find pays TRIPLE if you name it right.'
-      : '';
+    $('message').textContent = result.gullDenied
+      ? 'GULL DENIED +150 — you beat the gull to its marked change!'
+      : result.triple
+        ? 'Last-three zone: this find pays TRIPLE if you name it right.'
+        : '';
     setPrompt(`Found it — <b>name the change</b> for ${result.base} pts (wrong name pays half):`);
     $('nameRow').style.display = 'flex';
     $('hintBtn').style.display = 'none';
@@ -153,23 +159,24 @@ function showResults() {
   const stars = session.stars();
   if (session.mode === 'campaign') {
     saveAlbumResult(board.sceneIndex, stars, session.score);
-    campaignIndex = Math.min(15, board.sceneIndex + 1);
+    campaignIndex = Math.min(23, board.sceneIndex + 1);
   }
   $('resultTitle').textContent = session.timedOut
-    ? `The tide took ${board.scene.name} — ${session.foundCount} / 10 found`
+    ? `The tide took ${board.scene.name} — ${session.foundCount} / 12 found`
     : `${board.scene.name} clear! ${'★'.repeat(stars)}${'☆'.repeat(3 - stars)}`;
   $('resultScore').textContent =
     `Score ${session.score.toLocaleString('en-US')} · best combo x${Math.min(5, 1 + session.bestCombo)}` +
     ` · named ${session.namedRight} / ${session.namedTotal} right` +
     (session.timeBonus ? ` · time bonus +${session.timeBonus}` : '') +
-    (session.cleanBonus ? ` · flawless +${session.cleanBonus}` : '');
+    (session.cleanBonus ? ` · flawless +${session.cleanBonus}` : '') +
+    ` · gull moved ${session.gullMoves}, denied ${session.gullDenied}`;
   $('resultChanges').innerHTML = board.diffs
     .map((d) => `<li>${describeDiff(d)}${d.found ? '' : ' — <b>missed</b>'}</li>`)
     .join('');
   $('nextBtn').textContent =
     session.mode === 'endless' ? 'Next endless scene'
     : session.mode === 'daily' ? 'Play campaign'
-    : board.sceneIndex >= 15 ? 'Back to album' : 'Next scene';
+    : board.sceneIndex >= 23 ? 'Back to album' : 'Next scene';
   sound.sceneClear();
   showScreen('results');
   drawBoard($('resultLeft'), 'left', performance.now(), true);
@@ -192,17 +199,44 @@ function drawBoard(canvas, side, now, revealAll = false) {
     const y = side === 'right' && diff.y2 !== undefined ? diff.y2 : diff.y;
     drawFoundRing(ctx, x, y, now, revealAll ? now - 1000 : session.foundAt.get(diff.id) ?? now - 1000);
   }
+  // The gull antagonist, staged on both pictures: in the warning window
+  // the threatened change is ringed and labelled and the gull hovers
+  // over it, squash-anticipating the swoop that will move it.
+  const target = session.gullTarget;
+  if (target && !target.found && !session.finished && session.gullWarning) {
+    const tx = side === 'right' && target.x2 !== undefined ? target.x2 : target.x;
+    const ty = side === 'right' && target.y2 !== undefined ? target.y2 : target.y;
+    drawGullTarget(ctx, tx, ty, now,
+      `GULL TAKES THE ${target.kind.toUpperCase()} · ${session.gullSecondsLeft()}s`);
+    const hoverX = tx + Math.sin(now / 480) * 34;
+    const hoverY = Math.max(46, ty - 96) + Math.sin(now / 260) * 6;
+    drawGull(ctx, hoverX, hoverY, now, 1.25, Math.cos(now / 480) >= 0 ? 1 : -1,
+      session.gullSecondsLeft() <= 1);
+  }
   effects.draw(ctx, side, now);
   ctx.restore();
 }
 
 function frame(now) {
   if (screen === 'play' && session) {
+    const gullMove = session.tickGull(now);
+    if (gullMove) {
+      effects.gullFlight(gullMove.from, gullMove.to, 'left');
+      const d = gullMove.diff;
+      effects.gullFlight(
+        { x: gullMove.from.x + ((d.x2 ?? d.x) - d.x), y: gullMove.from.y + ((d.y2 ?? d.y) - d.y) },
+        { x: d.x2 ?? d.x, y: d.y2 ?? d.y }, 'right');
+      sound.gullSquawk();
+      $('message').textContent =
+        `The gull moved the ${d.kind}! Hunt it again — next target: the ${session.gullTarget?.kind ?? '—'}.`;
+      updateHud();
+    }
     if (session.checkTimeout(now)) showResults();
     drawBoard(leftCanvas, 'left', now);
     drawBoard(rightCanvas, 'right', now);
     const secs = session.secondsLeft(now);
-    if (secs !== lastTickSecond) {
+    if (secs !== lastTickSecond || session.gullSecondsLeft(now) !== frame._gullSec) {
+      frame._gullSec = session.gullSecondsLeft(now);
       lastTickSecond = secs;
       if (secs <= 10 && secs > 0 && !session.finished) sound.tickUrgent();
       updateHud();
@@ -222,8 +256,9 @@ function renderAlbum() {
     card.type = 'button';
     const cv = document.createElement('canvas');
     cv.width = PANEL_W;
-    cv.height = PANEL_H;
+    cv.height = 170; // postcard crop of the scene's busiest band
     const ctx = cv.getContext('2d');
+    ctx.translate(0, -118);
     drawBackdrop(ctx, scene, 4000);
     const probe = new Session('campaign', i, 0);
     for (const prop of probe.board.left.slice().sort((a, b) => a.y - b.y)) {
@@ -258,13 +293,13 @@ $('modeDaily').addEventListener('click', () => {
   const daily = dailyPick();
   startScene('daily', daily.sceneIndex, daily.variant);
 });
-$('modeEndless').addEventListener('click', () => startScene('endless', endlessVariant % 16, endlessVariant++));
+$('modeEndless').addEventListener('click', () => startScene('endless', endlessVariant % 24, endlessVariant++));
 $('modeAlbum').addEventListener('click', () => showScreen('album'));
 $('nextBtn').addEventListener('click', () => {
   if (!session) return showScreen('modes');
-  if (session.mode === 'endless') startScene('endless', endlessVariant % 16, endlessVariant++);
+  if (session.mode === 'endless') startScene('endless', endlessVariant % 24, endlessVariant++);
   else if (session.mode === 'daily') startScene('campaign', campaignIndex, 0);
-  else if (session.board.sceneIndex >= 15) showScreen('album');
+  else if (session.board.sceneIndex >= 23) showScreen('album');
   else startScene('campaign', session.board.sceneIndex + 1, 0);
 });
 $('soundBtn').addEventListener('click', () => {
@@ -285,12 +320,12 @@ window.addEventListener('keydown', (e) => {
 function stageShot(kind) {
   if (kind === 'modes') {
     // Pre-fill a believable album so the mode cards show real progress.
-    for (let i = 0; i < 9; i++) saveAlbumResult(i, 2 + (i % 2), 2400 + i * 137);
+    for (let i = 0; i < 14; i++) saveAlbumResult(i, 2 + (i % 2), 2400 + i * 137);
     showScreen('modes');
     return;
   }
   if (kind === 'album') {
-    for (let i = 0; i < 11; i++) saveAlbumResult(i, 1 + (i % 3), 2100 + i * 211);
+    for (let i = 0; i < 17; i++) saveAlbumResult(i, 1 + (i % 3), 2100 + i * 211);
     showScreen('album');
     return;
   }
@@ -302,18 +337,23 @@ function stageShot(kind) {
     }
     return;
   }
-  // peak: mid-scene, 4 found and ringed, 6 still hiding, combo alive,
-  // naming choice open on the fifth find — the decision in one frame.
+  // peak: mid-scene, 5 found and ringed, naming choice open on the
+  // sixth, combo alive — and the gull 4s from moving its marked change.
+  // Both decisions (name it right / beat the gull) in one frame.
   startScene('campaign', 0, 0);
   const diffs = session.board.diffs;
-  for (let i = 0; i < 4; i++) {
+  for (let i = 0; i < 5; i++) {
     session.lastFindAt = performance.now() - 2000;
     applyClick('left', diffs[i].x, diffs[i].y);
     applyNaming(diffs[i].type);
   }
   session.lastFindAt = performance.now() - 1500;
-  applyClick('right', diffs[4].x2 ?? diffs[4].x, diffs[4].y2 ?? diffs[4].y);
+  applyClick('right', diffs[5].x2 ?? diffs[5].x, diffs[5].y2 ?? diffs[5].y);
+  // Stage the gull on a still-hiding change, inside its warning window.
+  session.gullTarget = diffs.find((d) => !d.found);
+  session.gullMovesAt = performance.now() + 4000;
   session.endsAt = performance.now() + 118000;
+  $('message').textContent = 'Name it right for full points — the gull is about to move its marked change!';
   updateHud();
 }
 

@@ -1,7 +1,9 @@
-// Hand-written motion: easing curves, found-ring pops, splash particles
-// and floating score text. No library, no CDN — the game runs offline.
-// Timing follows motion-design basics: anticipation squash on the ring,
-// overshoot ease-out on pop, holds on score text, snap on wrong clicks.
+// Hand-written motion: easing curves, found-ring pops, splash particles,
+// floating score text and the gull antagonist. No library, no CDN — the
+// game runs offline. Timing follows motion-design basics: anticipation
+// squash before the gull swoops, overshoot ease-out on pops, ease-in-out
+// on the gull's carrying flight, holds on score text, snap on wrong
+// clicks, and a staging reticle that telegraphs the threatened change.
 export const easeOutBack = (t) => {
   const c = 1.9;
   const u = t - 1;
@@ -18,6 +20,7 @@ export class Effects {
     this.shakeUntil = 0;
     this.shakeSide = 'left';
     this.hintPulse = null; // {x,y,side,until}
+    this.gullFlights = []; // {from,to,side,born} carrying flights
   }
 
   popRing(x, y, side, color = '#00c853') {
@@ -48,6 +51,12 @@ export class Effects {
     return Math.sin(now / 16) * 7 * t;
   }
 
+  // The gull carries a difference across the board: arcing flight with
+  // a splash where it drops the change, so watchers can track the move.
+  gullFlight(from, to, side) {
+    this.gullFlights.push({ from, to, side, born: performance.now() });
+  }
+
   showHint(x, y, side) {
     this.hintPulse = { x, y, side, until: performance.now() + 1500 };
   }
@@ -57,7 +66,7 @@ export class Effects {
     this.rings = this.rings.filter((r) => now - r.born < 620);
     for (const r of this.rings) {
       if (r.side !== side) continue;
-      const t = (now - r.born) / 620;
+      const t = Math.max(0, (now - r.born) / 620);
       const radius = 14 + easeOutBack(Math.min(1, t * 1.5)) * 26;
       ctx.strokeStyle = r.color;
       ctx.globalAlpha = 1 - t * 0.55;
@@ -70,7 +79,7 @@ export class Effects {
     this.splashes = this.splashes.filter((s) => now - s.born < 720);
     for (const s of this.splashes) {
       if (s.side !== side) continue;
-      const dt = (now - s.born) / 1000;
+      const dt = Math.max(0, (now - s.born) / 1000);
       const x = s.x + s.vx * dt;
       const y = s.y + s.vy * dt + 210 * dt * dt;
       ctx.fillStyle = s.color;
@@ -83,7 +92,7 @@ export class Effects {
     this.floaters = this.floaters.filter((f) => now - f.born < 1250);
     for (const f of this.floaters) {
       if (f.side !== side) continue;
-      const t = (now - f.born) / 1250;
+      const t = Math.max(0, (now - f.born) / 1250);
       const rise = easeOutCubic(Math.min(1, t * 1.6)) * 46;
       ctx.font = '900 27px system-ui, sans-serif';
       ctx.textAlign = 'center';
@@ -108,12 +117,111 @@ export class Effects {
       ctx.setLineDash([]);
       ctx.globalAlpha = 1;
     }
+    this.gullFlights = this.gullFlights.filter((f) => now - f.born < 900);
+    for (const f of this.gullFlights) {
+      if (f.side !== side) continue;
+      const t = easeInOut(Math.max(0, Math.min(1, (now - f.born) / 750)));
+      const x = f.from.x + (f.to.x - f.from.x) * t;
+      const arc = Math.sin(t * Math.PI) * 74;
+      const y = f.from.y + (f.to.y - f.from.y) * t - arc;
+      ctx.strokeStyle = 'rgba(220,38,38,0.55)';
+      ctx.lineWidth = 3;
+      ctx.setLineDash([7, 7]);
+      ctx.beginPath();
+      ctx.moveTo(f.from.x, f.from.y);
+      ctx.quadraticCurveTo((f.from.x + f.to.x) / 2, Math.min(f.from.y, f.to.y) - 120, f.to.x, f.to.y);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      drawGull(ctx, x, y, now, 1.15, f.to.x >= f.from.x ? 1 : -1, t > 0.85);
+      if (t >= 1 && !f.splashed) {
+        f.splashed = true;
+        this.popRing(f.to.x, f.to.y, side, '#dc2626');
+      }
+    }
   }
+}
+
+// The gull: white body, grey wings flapping, orange beak, red scarf so
+// it reads as one character at thumbnail size. `squash` is the landing
+// anticipation squash-and-stretch.
+export function drawGull(ctx, x, y, now, scale = 1, dir = 1, squash = false) {
+  const flap = Math.sin(now / 90) * 0.65;
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(dir * scale, scale * (squash ? 0.82 : 1));
+  ctx.lineWidth = 2.5;
+  ctx.strokeStyle = 'rgba(23,52,66,0.85)';
+  // Far wing, body, tail, near wing (staging: silhouette first).
+  ctx.fillStyle = '#cbd5e1';
+  ctx.beginPath();
+  ctx.ellipse(-4, -8 - flap * 7, 21, 6.5, -0.5 - flap * 0.35, 0, Math.PI * 2);
+  ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#ffffff';
+  ctx.beginPath();
+  ctx.ellipse(0, 0, 23, 12.5, -0.12, 0, Math.PI * 2);
+  ctx.fill(); ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(-20, -2); ctx.lineTo(-34, -8); ctx.lineTo(-31, 3); ctx.lineTo(-19, 4);
+  ctx.closePath(); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#e2e8f0';
+  ctx.beginPath();
+  ctx.ellipse(-2, -5 - flap * 9, 23, 7, -0.35 - flap * 0.4, 0, Math.PI * 2);
+  ctx.fill(); ctx.stroke();
+  // Head, beak, eye, scarf.
+  ctx.fillStyle = '#ffffff';
+  ctx.beginPath(); ctx.arc(20, -9, 10, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#fb8500';
+  ctx.beginPath();
+  ctx.moveTo(28, -11); ctx.lineTo(43, -7); ctx.lineTo(28, -4);
+  ctx.closePath(); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#123544';
+  ctx.beginPath(); ctx.arc(23, -11, 2.4, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#dc2626';
+  ctx.beginPath();
+  ctx.ellipse(13, -3, 6, 9, 0.5, 0, Math.PI * 2);
+  ctx.fill(); ctx.stroke();
+  ctx.restore();
+}
+
+// Staging for the threatened change: a rotating red reticle plus a
+// labelled tag, so the screenshot reads "this one moves in N seconds".
+export function drawGullTarget(ctx, x, y, now, label) {
+  const pulse = 1 + Math.sin(now / 140) * 0.07;
+  ctx.save();
+  ctx.strokeStyle = '#dc2626';
+  ctx.lineWidth = 5;
+  ctx.setLineDash([13, 8]);
+  ctx.lineDashOffset = -now / 28;
+  ctx.beginPath();
+  ctx.arc(x, y, 40 * pulse, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.fillStyle = '#dc2626';
+  for (const a of [0.78, 2.35, 3.93, 5.5]) {
+    ctx.beginPath();
+    ctx.arc(x + Math.cos(a) * 40 * pulse, y + Math.sin(a) * 40 * pulse, 5, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.font = '900 17px system-ui, sans-serif';
+  const w = ctx.measureText(label).width + 22;
+  const tx = Math.max(6, Math.min(560 - w - 6, x - w / 2));
+  const ty = Math.max(8, y - 82);
+  ctx.fillStyle = '#dc2626';
+  ctx.beginPath();
+  ctx.roundRect(tx, ty, w, 29, 9);
+  ctx.fill();
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = 3;
+  ctx.stroke();
+  ctx.fillStyle = '#ffffff';
+  ctx.textAlign = 'center';
+  ctx.fillText(label, tx + w / 2, ty + 20);
+  ctx.restore();
 }
 
 // A settled ring for an already-found difference, with a tick badge.
 export function drawFoundRing(ctx, x, y, now, bornAt) {
-  const age = Math.min(1, (now - bornAt) / 480);
+  const age = Math.max(0, Math.min(1, (now - bornAt) / 480));
   const r = 30 * easeOutBack(age) + 4;
   ctx.strokeStyle = '#00a152';
   ctx.lineWidth = 5;

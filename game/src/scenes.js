@@ -1,11 +1,13 @@
-// The 16 bright seaside scenes and the difference generator.
-// Every scene hides exactly 10 real changes: missing, extra, moved,
-// recoloured or resized. 16 scenes x 10 = 160 differences in the campaign.
+// The 24 bright seaside scenes and the difference generator.
+// Every scene hides exactly 12 real changes: missing, extra, moved,
+// recoloured or resized. 24 scenes x 12 = 288 differences in the campaign.
+// The gull antagonist (state.js) relocates one unfound change on a timer
+// via relocateDiff below, so the board itself moves under the player.
 import { makeRng, hashSeed } from './rng.js';
 
 export const PANEL_W = 560;
 export const PANEL_H = 430;
-export const DIFFS_PER_SCENE = 10;
+export const DIFFS_PER_SCENE = 12;
 export const CHANGE_TYPES = ['missing', 'extra', 'moved', 'recoloured', 'resized'];
 export const CHANGE_LABEL = {
   missing: 'Missing',
@@ -34,6 +36,14 @@ export const SCENES = [
   { id: 'garden-terrace', name: 'Garden Terrace', sky: ['#a5e8c8', '#f4fff2'], ground: '#b7dd8a', sea: '#2bb3a3', kinds: ['flower', 'table', 'cup', 'umbrella', 'jar', 'flag', 'sign', 'lantern'], accent: '#ff5d47' },
   { id: 'bookshop-window', name: 'Bookshop Window', sky: ['#9fd4ee', '#f2fbff'], ground: '#e3d2ac', sea: '#1a9ec4', kinds: ['book', 'sign', 'lantern', 'jar', 'crate', 'flag', 'cup', 'table'], accent: '#6a4c93' },
   { id: 'sunset-regatta', name: 'Sunset Regatta', sky: ['#ffb37a', '#fff0d6'], ground: '#f2cf9a', sea: '#0f8fb0', kinds: ['sail', 'boat', 'flag', 'gull', 'lantern', 'balloon', 'sign', 'crate'], accent: '#e63946' },
+  { id: 'crab-shack', name: 'Crab Shack Row', sky: ['#8fd8f2', '#fff6e0'], ground: '#f0d9a0', sea: '#159bb5', kinds: ['stall', 'crab', 'bucket', 'sign', 'jar', 'flag', 'crate', 'umbrella'], accent: '#e4572e' },
+  { id: 'shell-market', name: 'Shell Market', sky: ['#a8ecf5', '#f2feff'], ground: '#f7e7bb', sea: '#1bb5a3', kinds: ['shell', 'starfish', 'bucket', 'jar', 'flag', 'umbrella', 'rock', 'sign'], accent: '#ff8fab' },
+  { id: 'balloon-pier', name: 'Balloon Pier', sky: ['#93d9f7', '#fff3d6'], ground: '#d9a066', sea: '#0f8fb0', kinds: ['balloon', 'flag', 'sign', 'jar', 'cart', 'cone', 'umbrella', 'crate'], accent: '#ef476f' },
+  { id: 'festival-row', name: 'Festival Row', sky: ['#ffd9a0', '#fff7e0'], ground: '#ecd3a0', sea: '#17a2b8', kinds: ['flag', 'balloon', 'stall', 'jar', 'sign', 'umbrella', 'cake', 'crate'], accent: '#fb8500' },
+  { id: 'boat-repair', name: 'Boat Repair Yard', sky: ['#8ecfe8', '#eefcff'], ground: '#d8c9a3', sea: '#0f7fb5', kinds: ['boat', 'barrel', 'crate', 'sign', 'gull', 'flag', 'sail', 'bucket'], accent: '#4361ee' },
+  { id: 'tea-garden', name: 'Tea Garden', sky: ['#a5e8c8', '#fff9ec'], ground: '#b7dd8a', sea: '#2bb3a3', kinds: ['table', 'cup', 'flower', 'umbrella', 'jar', 'cake', 'flag', 'sign'], accent: '#2a9d8f' },
+  { id: 'model-boat-pond', name: 'Model Boat Pond', sky: ['#a5e6f5', '#eafffb'], ground: '#cfe8c8', sea: '#119ec2', kinds: ['boat', 'sail', 'flag', 'balloon', 'bucket', 'sign', 'gull', 'umbrella'], accent: '#7209b7' },
+  { id: 'grand-regatta', name: 'Grand Regatta Finale', sky: ['#ffb37a', '#fff0d6'], ground: '#f2cf9a', sea: '#0b8fb8', kinds: ['sail', 'boat', 'flag', 'balloon', 'gull', 'sign', 'crate', 'umbrella'], accent: '#d62828' },
 ];
 
 const PROP_COLORS = ['#ff5d47', '#ffb703', '#2ec4b6', '#4361ee', '#ff6b9d', '#80b918', '#fb8500', '#7209b7', '#00b4d8', '#ef476f'];
@@ -89,12 +99,14 @@ export function buildScene(sceneIndex, variant = 0) {
   const typeBag = rng.shuffle([
     'missing', 'extra', 'moved', 'recoloured', 'resized',
     'missing', 'extra', 'moved', 'recoloured', 'resized',
+    CHANGE_TYPES[sceneIndex % CHANGE_TYPES.length],
+    CHANGE_TYPES[(sceneIndex + 2) % CHANGE_TYPES.length],
   ]);
 
   const usedIdx = new Set();
   // Prefer widely spaced changes; relax the gap only if a variant's
-  // layout is too crowded to reach 10, so every seed stays playable.
-  for (const gap of [86, 68, 52]) {
+  // layout is too crowded to reach 12, so every seed stays playable.
+  for (const gap of [86, 68, 56]) {
    for (const idx of candidates) {
     if (diffs.length >= DIFFS_PER_SCENE) break;
     if (usedIdx.has(idx)) continue;
@@ -125,6 +137,10 @@ export function buildScene(sceneIndex, variant = 0) {
     } else if (type === 'resized') {
       right[idx] = { ...right[idx], s: prop.s * (rng.chance(0.5) ? 0.58 : 1.62) };
     }
+    // Keep live prop references so the gull can relocate this change:
+    // both panels move together, preserving the change type exactly.
+    diff.leftProp = left[idx] || null;
+    diff.rightProp = type === 'extra' ? right[right.length - 1] : right[idx] || null;
     usedSpots.push({ x: diff.x, y: diff.y });
     diffs.push(diff);
    }
@@ -138,4 +154,50 @@ export function buildScene(sceneIndex, variant = 0) {
 export function describeDiff(diff) {
   const kind = diff.kind.replace(/^\w/, (c) => c.toUpperCase());
   return `${kind} — ${CHANGE_LABEL[diff.type].toLowerCase()}`;
+}
+
+// The gull's board-changing move: relocate one unfound difference to a
+// new spot far from every other difference and from the hero prop. Both
+// panels' props shift by the same delta, so a missing stays missing, an
+// extra stays extra, and the scene always remains completable.
+export function relocateDiff(board, diff, seed = 0) {
+  const from = { x: diff.x, y: diff.y };
+  let best = null;
+  let bestScore = -Infinity;
+  for (let gx = 62; gx <= PANEL_W - 62; gx += 46) {
+    for (let gy = 96; gy <= PANEL_H - 82; gy += 42) {
+      let nearest = Math.hypot(gx - 280, gy - 150); // hero prop
+      for (const other of board.diffs) {
+        if (other === diff) continue;
+        nearest = Math.min(nearest, Math.hypot(gx - other.x, gy - other.y));
+        if (other.x2 !== undefined) {
+          nearest = Math.min(nearest, Math.hypot(gx - other.x2, gy - other.y2));
+        }
+      }
+      const travelled = Math.hypot(gx - from.x, gy - from.y);
+      if (travelled < 150) continue; // the move must be unmistakable
+      // Deterministic tie-break so replays and tests are stable.
+      const score = nearest + ((gx * 7 + gy * 13 + seed * 29) % 17);
+      if (score > bestScore) {
+        bestScore = score;
+        best = { x: gx, y: gy };
+      }
+    }
+  }
+  const dx = best.x - diff.x;
+  const dy = best.y - diff.y;
+  diff.x += dx;
+  diff.y += dy;
+  if (diff.x2 !== undefined) {
+    diff.x2 += dx;
+    diff.y2 += dy;
+  }
+  for (const prop of [diff.leftProp, diff.rightProp]) {
+    if (prop) {
+      prop.x += dx;
+      prop.y += dy;
+    }
+  }
+  diff.gullMoves = (diff.gullMoves || 0) + 1;
+  return { from, to: { x: diff.x, y: diff.y } };
 }
