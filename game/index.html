@@ -1,0 +1,252 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HIGH TIDE MARKET — name the change, keep the combo</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: system-ui, "Segoe UI", Roboto, sans-serif;
+    background: linear-gradient(180deg, #bfeefb 0%, #e8fbff 34%, #fff3d6 100%);
+    color: #123544; min-height: 100vh; overflow-x: hidden;
+  }
+  header {
+    display: flex; align-items: center; gap: 16px; padding: 10px 22px 4px;
+  }
+  .logo { font-size: 34px; font-weight: 900; letter-spacing: 0.5px; color: #075e7a; }
+  .logo span { color: #ff5d47; }
+  .tagline { font-size: 16px; font-weight: 700; color: #2c6e84; }
+  .spacer { flex: 1; }
+  button {
+    font: inherit; font-weight: 800; cursor: pointer; border: 3px solid #123544;
+    border-radius: 14px; padding: 9px 18px; background: #ffffff; color: #123544;
+    box-shadow: 0 4px 0 #123544; transition: transform .08s ease, box-shadow .08s ease;
+  }
+  button:hover { transform: translateY(-2px); box-shadow: 0 6px 0 #123544; }
+  button:active { transform: translateY(2px); box-shadow: 0 1px 0 #123544; }
+  button.primary { background: #ff5d47; color: #ffffff; font-size: 19px; padding: 12px 26px; }
+  button.sea { background: #0fa3c8; color: #ffffff; }
+  button:disabled { opacity: 0.45; cursor: default; transform: none; }
+
+  #hud {
+    display: flex; gap: 12px; align-items: stretch; padding: 8px 22px;
+  }
+  .stat {
+    background: rgba(255,255,255,0.92); border: 3px solid #123544; border-radius: 16px;
+    padding: 5px 16px 7px; text-align: center; min-width: 118px;
+    box-shadow: 0 4px 0 rgba(18,53,68,0.85);
+  }
+  .stat .label { font-size: 12px; font-weight: 900; letter-spacing: 1.6px; color: #2c6e84; }
+  .stat .value { font-size: 34px; font-weight: 900; line-height: 1.05; }
+  .stat.hot { background: #ffe9a8; }
+  .stat.hot .value { color: #c2410c; }
+  .stat.urgent .value { color: #dc2626; }
+  #sceneName { flex: 1; display: flex; flex-direction: column; justify-content: center; }
+  #sceneName .value { font-size: 27px; text-align: left; }
+  #sceneName .label { text-align: left; }
+  #comboPill { transition: transform .18s cubic-bezier(.2,1.8,.4,1); }
+  #comboPill.pulse { transform: scale(1.14) rotate(-1.5deg); }
+
+  #boards {
+    display: flex; gap: 18px; justify-content: center; padding: 2px 18px;
+  }
+  .panelWrap { position: relative; }
+  .panelTag {
+    position: absolute; top: 10px; left: 12px; z-index: 3;
+    background: #123544; color: #ffffff; font-weight: 900; font-size: 15px;
+    padding: 4px 14px; border-radius: 999px; letter-spacing: 1px;
+  }
+  canvas.board {
+    display: block; width: 604px; height: 464px; border: 4px solid #123544;
+    border-radius: 20px; background: #dff6ff; cursor: crosshair;
+    box-shadow: 0 8px 0 rgba(18,53,68,0.8);
+  }
+
+  #actionBar {
+    display: flex; gap: 12px; align-items: center; justify-content: center;
+    padding: 12px 22px 16px; min-height: 74px;
+  }
+  #prompt {
+    font-size: 21px; font-weight: 900; background: rgba(255,255,255,0.94);
+    border: 3px solid #123544; border-radius: 16px; padding: 10px 20px;
+  }
+  #prompt b { color: #ff5d47; }
+  .nameBtn { font-size: 18px; padding: 11px 18px; background: #fff7e0; }
+  .nameBtn:hover { background: #ffe9a8; }
+  #hintBtn { background: #ffb703; }
+  #message { font-size: 19px; font-weight: 800; color: #075e7a; }
+
+  .screen { display: none; padding: 6px 26px 22px; }
+  .screen.active { display: block; }
+  .modeGrid {
+    display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-top: 10px;
+  }
+  .modeCard {
+    border: 4px solid #123544; border-radius: 22px; padding: 26px 22px; cursor: pointer; min-height: 318px;
+    box-shadow: 0 7px 0 rgba(18,53,68,0.85); transition: transform .12s ease;
+    text-align: left; color: #123544;
+  }
+  .modeCard:hover { transform: translateY(-4px) rotate(-0.4deg); }
+  .modeCard h2 { font-size: 30px; font-weight: 900; margin-bottom: 6px; }
+  .modeCard p { font-size: 16.5px; font-weight: 650; line-height: 1.4; }
+  .modeCard .big { font-size: 44px; font-weight: 900; display: block; margin-top: 8px; }
+  .cardCampaign { background: #ffe9a8; }
+  .cardDaily { background: #b8ecf7; }
+  .cardEndless { background: #ffc9d6; }
+  .cardAlbum { background: #c8f2c0; }
+  .rules {
+    margin-top: 16px; background: rgba(255,255,255,0.92); border: 3px solid #123544;
+    border-radius: 18px; padding: 14px 22px; font-size: 17.5px; font-weight: 700;
+    line-height: 1.55;
+  }
+  .rules b { color: #ff5d47; }
+
+  .albumGrid {
+    display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-top: 6px;
+  }
+  .albumCard {
+    border: 3px solid #123544; border-radius: 16px; overflow: hidden; cursor: pointer;
+    background: #ffffff; box-shadow: 0 5px 0 rgba(18,53,68,0.8); padding: 0; text-align: left;
+  }
+  .albumCard canvas { display: block; width: 100%; height: 88px; }
+  .albumMeta { padding: 7px 12px 9px; display: flex; justify-content: space-between; align-items: center; }
+  .albumMeta .nm { font-weight: 900; font-size: 16px; }
+  .stars { color: #f59e0b; font-size: 19px; letter-spacing: 2px; }
+  .stars .off { color: #cbd5e1; }
+
+  #resultsWrap { display: flex; gap: 20px; }
+  #resultsList {
+    flex: 1; background: rgba(255,255,255,0.94); border: 3px solid #123544;
+    border-radius: 18px; padding: 16px 22px;
+  }
+  #resultsList h2 { font-size: 30px; font-weight: 900; }
+  #resultsList .scoreLine { font-size: 20px; font-weight: 900; color: #075e7a; margin: 4px 0 10px; line-height: 1.35; }
+  #resultsList ol { margin-left: 24px; font-size: 17px; font-weight: 700; line-height: 1.55; }
+  .sceneStrip { display: flex; flex-wrap: wrap; gap: 9px; margin-top: 16px; }
+  .sceneStrip span {
+    background: rgba(255,255,255,0.92); border: 2.5px solid #123544; border-radius: 999px;
+    padding: 6px 15px; font-weight: 850; font-size: 15.5px;
+  }
+  .screenHead { display: flex; align-items: center; gap: 16px; }
+  .screenHead h2 { font-size: 34px; font-weight: 900; color: #075e7a; }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <div class="logo">HIGH TIDE <span>MARKET</span></div>
+    <div class="tagline">Name the change to keep your combo — or take a hint and watch the tide steal your multiplier.</div>
+  </div>
+  <div class="spacer"></div>
+  <button id="soundBtn" type="button">Sound: on</button>
+  <button id="menuBtn" type="button">Modes</button>
+</header>
+
+<section id="screenModes" class="screen">
+  <div class="modeGrid">
+    <button class="modeCard cardCampaign" id="modeCampaign" type="button">
+      <h2>Campaign</h2>
+      <p>16 bright seaside scenes in a row. Clear one to unlock the next stall.</p>
+      <span class="big">16 scenes</span>
+    </button>
+    <button class="modeCard cardDaily" id="modeDaily" type="button">
+      <h2>Daily Tide</h2>
+      <p>One scene picked by today's date. Same tide for everyone, all day.</p>
+      <span class="big" id="dailyLabel">Today</span>
+    </button>
+    <button class="modeCard cardEndless" id="modeEndless" type="button">
+      <h2>Endless</h2>
+      <p>Fresh variants forever. How long can your combo chain survive?</p>
+      <span class="big">160+ finds</span>
+    </button>
+    <button class="modeCard cardAlbum" id="modeAlbum" type="button">
+      <h2>Album</h2>
+      <p>Every scene as a postcard, with your stars and best score.</p>
+      <span class="big" id="albumLabel">0 / 16</span>
+    </button>
+  </div>
+  <div class="rules">
+    Click a difference on <b>either picture</b>. Then <b>name the change</b> — missing, extra, moved,
+    recoloured or resized — to bank full points; a wrong name pays half.
+    Every find <b>raises the tide</b> and chained finds grow your <b>combo multiplier up to x5</b>.
+    The <b>last 3 finds pay triple</b>. A hint pulses one change but <b>kills your multiplier</b>.
+    A wrong click costs <b>5 seconds</b>. 10 differences hide in every scene.
+  </div>
+  <div class="sceneStrip">
+    <span>1 Harbour Market</span><span>2 Tide Pools</span><span>3 Lighthouse Steps</span>
+    <span>4 Ferry Deck</span><span>5 Beach Cafe</span><span>6 Fish Stall Row</span>
+    <span>7 Sail Loft Yard</span><span>8 Pier Games</span><span>9 Ice Cream Cart</span>
+    <span>10 Kite Beach</span><span>11 Aquarium Glass</span><span>12 Bakery Awning</span>
+    <span>13 Coast Station</span><span>14 Garden Terrace</span><span>15 Bookshop Window</span>
+    <span>16 Sunset Regatta</span>
+  </div>
+</section>
+
+<section id="screenAlbum" class="screen">
+  <div class="screenHead">
+    <h2>Market Album — 16 postcards, 160 differences</h2>
+    <div class="spacer"></div>
+    <button id="albumBack" type="button">Back to modes</button>
+  </div>
+  <div class="albumGrid" id="albumGrid"></div>
+</section>
+
+<main id="screenPlay">
+  <div id="hud">
+    <div class="stat" id="sceneName">
+      <div class="label" id="modeLabel">CAMPAIGN · SCENE 1 / 16</div>
+      <div class="value" id="sceneTitle">Harbour Market</div>
+    </div>
+    <div class="stat"><div class="label">FOUND</div><div class="value" id="foundVal">0 / 10</div></div>
+    <div class="stat hot"><div class="label">STILL HIDING</div><div class="value" id="leftVal">10</div></div>
+    <div class="stat" id="comboPill"><div class="label">COMBO</div><div class="value" id="comboVal">x1</div></div>
+    <div class="stat"><div class="label">SCORE</div><div class="value" id="scoreVal">0</div></div>
+    <div class="stat" id="timeStat"><div class="label">TIDE CLOCK</div><div class="value" id="timeVal">3:30</div></div>
+  </div>
+  <div id="boards">
+    <div class="panelWrap"><div class="panelTag">BEFORE</div><canvas class="board" id="boardLeft" width="560" height="430"></canvas></div>
+    <div class="panelWrap"><div class="panelTag">AFTER</div><canvas class="board" id="boardRight" width="560" height="430"></canvas></div>
+  </div>
+  <div id="actionBar">
+    <div id="prompt">Find <b>10 differences</b> — click either picture.</div>
+    <div id="nameRow" style="display:none; gap:10px;">
+      <button class="nameBtn" data-type="missing" type="button">Missing</button>
+      <button class="nameBtn" data-type="extra" type="button">Extra</button>
+      <button class="nameBtn" data-type="moved" type="button">Moved</button>
+      <button class="nameBtn" data-type="recoloured" type="button">Recoloured</button>
+      <button class="nameBtn" data-type="resized" type="button">Resized</button>
+      <button class="nameBtn" id="skipName" type="button">Skip · half</button>
+    </div>
+    <button id="hintBtn" type="button">Hint · kills combo (3)</button>
+    <div id="message"></div>
+  </div>
+</main>
+
+<section id="screenResults" class="screen">
+  <div id="resultsWrap">
+    <div>
+      <div class="panelWrap"><div class="panelTag">BEFORE</div><canvas class="board" id="resultLeft" width="560" height="430" style="width:446px;height:342px;"></canvas></div>
+    </div>
+    <div>
+      <div class="panelWrap"><div class="panelTag">AFTER</div><canvas class="board" id="resultRight" width="560" height="430" style="width:446px;height:342px;"></canvas></div>
+    </div>
+    <div id="resultsList">
+      <h2 id="resultTitle">Scene clear!</h2>
+      <div class="scoreLine" id="resultScore">Score 0</div>
+      <ol id="resultChanges"></ol>
+      <div style="display:flex; gap:12px; margin-top:16px;">
+        <button class="primary" id="nextBtn" type="button">Next scene</button>
+        <button id="resultsMenu" type="button">Modes</button>
+      </div>
+    </div>
+  </div>
+  <div class="rules" style="margin-top:18px;">
+    Every ring is a real change: <b>2 missing, 2 extra, 2 moved, 2 recoloured, 2 resized</b> in all
+    <b>16 scenes (160 differences)</b> — chain the combo to <b>x5</b>, last 3 finds pay <b>triple</b>.
+  </div>
+</section>
+
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
