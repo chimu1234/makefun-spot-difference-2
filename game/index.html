@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>HIGH TIDE MARKET — name the change, keep the combo</title>
+<title>HIGH TIDE MARKET — beat the gull before it moves the change</title>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
   body {
@@ -42,6 +42,12 @@
   .stat.hot { background: #ffe9a8; }
   .stat.hot .value { color: #c2410c; }
   .stat.urgent .value { color: #dc2626; }
+  #gullStat { background: #fff1f2; min-width: 196px; }
+  #gullStat .label { color: #dc2626; }
+  #gullStat .value { font-size: 27px; color: #991b1b; }
+  #gullStat.gullHot { background: #dc2626; animation: gullPulse .5s ease-in-out infinite alternate; }
+  #gullStat.gullHot .label, #gullStat.gullHot .value { color: #ffffff; }
+  @keyframes gullPulse { from { transform: scale(1); } to { transform: scale(1.05) rotate(-.6deg); } }
   #sceneName { flex: 1; display: flex; flex-direction: column; justify-content: center; }
   #sceneName .value { font-size: 27px; text-align: left; }
   #sceneName .label { text-align: left; }
@@ -109,8 +115,8 @@
     border: 3px solid #123544; border-radius: 16px; overflow: hidden; cursor: pointer;
     background: #ffffff; box-shadow: 0 5px 0 rgba(18,53,68,0.8); padding: 0; text-align: left;
   }
-  .albumCard canvas { display: block; width: 100%; height: 88px; }
-  .albumMeta { padding: 7px 12px 9px; display: flex; justify-content: space-between; align-items: center; }
+  .albumCard canvas { display: block; width: 100%; height: 60px; }
+  .albumMeta { padding: 4px 12px 6px; display: flex; justify-content: space-between; align-items: center; }
   .albumMeta .nm { font-weight: 900; font-size: 16px; }
   .stars { color: #f59e0b; font-size: 19px; letter-spacing: 2px; }
   .stars .off { color: #cbd5e1; }
@@ -136,7 +142,7 @@
 <header>
   <div>
     <div class="logo">HIGH TIDE <span>MARKET</span></div>
-    <div class="tagline">Name the change to keep your combo — or take a hint and watch the tide steal your multiplier.</div>
+    <div class="tagline">Beat the gull to its marked change before it moves the board — or keep your combo and hunt it again.</div>
   </div>
   <div class="spacer"></div>
   <button id="soundBtn" type="button">Sound: on</button>
@@ -147,8 +153,8 @@
   <div class="modeGrid">
     <button class="modeCard cardCampaign" id="modeCampaign" type="button">
       <h2>Campaign</h2>
-      <p>16 bright seaside scenes in a row. Clear one to unlock the next stall.</p>
-      <span class="big">16 scenes</span>
+      <p>24 bright seaside scenes in a row, 12 changes in each — and a gull moving them.</p>
+      <span class="big">24 scenes</span>
     </button>
     <button class="modeCard cardDaily" id="modeDaily" type="button">
       <h2>Daily Tide</h2>
@@ -158,20 +164,21 @@
     <button class="modeCard cardEndless" id="modeEndless" type="button">
       <h2>Endless</h2>
       <p>Fresh variants forever. How long can your combo chain survive?</p>
-      <span class="big">160+ finds</span>
+      <span class="big">288+ finds</span>
     </button>
     <button class="modeCard cardAlbum" id="modeAlbum" type="button">
       <h2>Album</h2>
       <p>Every scene as a postcard, with your stars and best score.</p>
-      <span class="big" id="albumLabel">0 / 16</span>
+      <span class="big" id="albumLabel">0 / 24</span>
     </button>
   </div>
   <div class="rules">
-    Click a difference on <b>either picture</b>. Then <b>name the change</b> — missing, extra, moved,
+    Click a difference on <b>either picture</b>, then <b>name the change</b> — missing, extra, moved,
     recoloured or resized — to bank full points; a wrong name pays half.
-    Every find <b>raises the tide</b> and chained finds grow your <b>combo multiplier up to x5</b>.
-    The <b>last 3 finds pay triple</b>. A hint pulses one change but <b>kills your multiplier</b>.
-    A wrong click costs <b>5 seconds</b>. 10 differences hide in every scene.
+    <b>The gull moves the board:</b> every 16 seconds it snatches its announced change and drops it
+    somewhere new. Beat it there for <b>GULL DENIED +150</b>, or keep your <b>combo (up to x5)</b> and hunt it again.
+    The <b>last 3 finds pay triple</b>. A hint kills your multiplier; a wrong click costs <b>5 seconds</b>.
+    12 differences hide in every scene.
   </div>
   <div class="sceneStrip">
     <span>1 Harbour Market</span><span>2 Tide Pools</span><span>3 Lighthouse Steps</span>
@@ -179,13 +186,15 @@
     <span>7 Sail Loft Yard</span><span>8 Pier Games</span><span>9 Ice Cream Cart</span>
     <span>10 Kite Beach</span><span>11 Aquarium Glass</span><span>12 Bakery Awning</span>
     <span>13 Coast Station</span><span>14 Garden Terrace</span><span>15 Bookshop Window</span>
-    <span>16 Sunset Regatta</span>
+    <span>16 Sunset Regatta</span><span>17 Crab Shack Row</span><span>18 Shell Market</span>
+    <span>19 Balloon Pier</span><span>20 Festival Row</span><span>21 Boat Repair Yard</span>
+    <span>22 Tea Garden</span><span>23 Model Boat Pond</span><span>24 Grand Regatta Finale</span>
   </div>
 </section>
 
 <section id="screenAlbum" class="screen">
   <div class="screenHead">
-    <h2>Market Album — 16 postcards, 160 differences</h2>
+    <h2>Market Album — 24 postcards, 288 differences</h2>
     <div class="spacer"></div>
     <button id="albumBack" type="button">Back to modes</button>
   </div>
@@ -195,21 +204,22 @@
 <main id="screenPlay">
   <div id="hud">
     <div class="stat" id="sceneName">
-      <div class="label" id="modeLabel">CAMPAIGN · SCENE 1 / 16</div>
+      <div class="label" id="modeLabel">CAMPAIGN · SCENE 1 / 24</div>
       <div class="value" id="sceneTitle">Harbour Market</div>
     </div>
-    <div class="stat"><div class="label">FOUND</div><div class="value" id="foundVal">0 / 10</div></div>
-    <div class="stat hot"><div class="label">STILL HIDING</div><div class="value" id="leftVal">10</div></div>
+    <div class="stat"><div class="label">FOUND</div><div class="value" id="foundVal">0 / 12</div></div>
+    <div class="stat hot"><div class="label">STILL HIDING</div><div class="value" id="leftVal">12</div></div>
     <div class="stat" id="comboPill"><div class="label">COMBO</div><div class="value" id="comboVal">x1</div></div>
     <div class="stat"><div class="label">SCORE</div><div class="value" id="scoreVal">0</div></div>
-    <div class="stat" id="timeStat"><div class="label">TIDE CLOCK</div><div class="value" id="timeVal">3:30</div></div>
+    <div class="stat" id="timeStat"><div class="label">TIDE CLOCK</div><div class="value" id="timeVal">4:00</div></div>
+    <div class="stat" id="gullStat"><div class="label">GULL MOVES THE</div><div class="value" id="gullVal">—</div></div>
   </div>
   <div id="boards">
     <div class="panelWrap"><div class="panelTag">BEFORE</div><canvas class="board" id="boardLeft" width="560" height="430"></canvas></div>
     <div class="panelWrap"><div class="panelTag">AFTER</div><canvas class="board" id="boardRight" width="560" height="430"></canvas></div>
   </div>
   <div id="actionBar">
-    <div id="prompt">Find <b>10 differences</b> — click either picture.</div>
+    <div id="prompt">Find <b>12 differences</b> — and beat the gull to its marked change.</div>
     <div id="nameRow" style="display:none; gap:10px;">
       <button class="nameBtn" data-type="missing" type="button">Missing</button>
       <button class="nameBtn" data-type="extra" type="button">Extra</button>
@@ -242,8 +252,9 @@
     </div>
   </div>
   <div class="rules" style="margin-top:18px;">
-    Every ring is a real change: <b>2 missing, 2 extra, 2 moved, 2 recoloured, 2 resized</b> in all
-    <b>16 scenes (160 differences)</b> — chain the combo to <b>x5</b>, last 3 finds pay <b>triple</b>.
+    Every ring is a real change — at least <b>2 missing, 2 extra, 2 moved, 2 recoloured, 2 resized</b>
+    in all <b>24 scenes (288 differences)</b>. Chain the combo to <b>x5</b>, last 3 finds pay <b>triple</b>,
+    and never let the <b>gull</b> move a change you were about to click.
   </div>
 </section>
 
